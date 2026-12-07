@@ -215,6 +215,10 @@ properties:
                 type: boolean
                 default: True
                 description: Flag to run pyHAMS
+            potSecOrder:
+                type: integer
+                default: 0
+                description: master switch for computing second-order wave forces; 0=do not compute, 1=compute QTFs using slender body approximation, 2=read QTF file in WAMIT format (assuming .12d)
     OpenFAST: &of_modopt
         type: object
         default: {}
