@@ -409,10 +409,6 @@ class WindPark(om.Group):
             if modeling_options["flags"]["blade"]:
                 self.add_subsystem("rlds_post",      RotorLoadsDeflStrainsWEIS(modeling_options = modeling_options, opt_options = opt_options))
 
-                # Connections from blade struct parametrization to rotor load anlysis
-                spars_tereinf = modeling_options["WISDEM"]["RotorSE"]["spars_tereinf"]
-                self.connect("blade.opt_var.s_opt_layer_%d"%spars_tereinf[0], "rotorse.rs.constr.s_opt_spar_cap_ss")
-                self.connect("blade.opt_var.s_opt_layer_%d"%spars_tereinf[1], "rotorse.rs.constr.s_opt_spar_cap_ps")
 
 
                 # Connections to the stall check
@@ -740,7 +736,6 @@ class WindPark(om.Group):
                     self.connect("hub.clearance_hub_spinner"       , "drivese_post.clearance_hub_spinner")
                     self.connect("hub.spin_hole_incr"              , "drivese_post.spin_hole_incr")
                     self.connect("hub.pitch_system_scaling_factor" , "drivese_post.pitch_system_scaling_factor")
-                    self.connect("rotorse.wt_class.V_extreme50", "drivese.spinner_gust_ws")
                     self.connect("configuration.n_blades",          "drivese_post.n_blades")
                     self.connect("blade.high_level_blade_props.rotor_diameter", "drivese_post.rotor_diameter")
                     self.connect("configuration.upwind",       "drivese_post.upwind")

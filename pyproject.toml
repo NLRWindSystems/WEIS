@@ -49,7 +49,7 @@ dependencies = [
   "jsonmerge",
   "marmot-agents>=0.2.5",
   "mat4py",
-  "moorpy==1.2.1",
+  "moorpy>=1.3.0",
   "nlopt",
   "numpy",
   "openfast-io==4.2",

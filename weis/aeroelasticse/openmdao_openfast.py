@@ -20,7 +20,8 @@ from openfast_io.FAST_writer         import InputWriter_OpenFAST
 from openfast_io.FAST_reader         import InputReader_OpenFAST
 import weis.aeroelasticse.runFAST_pywrapper as fastwrap
 from openfast_io.FAST_post         import FAST_IO_timeseries
-from wisdem.floatingse.floating_frame import NULL, NNODES_MAX, NELEM_MAX
+from wisdem.floatingse.floating_frame import NULL
+from wisdem.floatingse.floating_system import platform_sizes
 from weis.dlc_driver.dlc_generator    import DLCGenerator
 from weis.aeroelasticse.CaseGen_General import CaseGen_General
 from functools import partial
@@ -301,14 +302,15 @@ class FASTLoadCases(ExplicitComponent):
 
             # Floating platform inputs
             self.add_input("transition_node", np.zeros(3), units="m")
-            self.add_input("platform_nodes", NULL * np.ones((NNODES_MAX, 3)), units="m")
-            self.add_input("platform_elem_n1", NULL * np.ones(NELEM_MAX, dtype=np.int_))
-            self.add_input("platform_elem_n2", NULL * np.ones(NELEM_MAX, dtype=np.int_))
-            self.add_input("platform_elem_D", NULL * np.ones(NELEM_MAX), units="m")
-            self.add_input("platform_elem_t", NULL * np.ones(NELEM_MAX), units="m")
-            self.add_input("platform_elem_rho", NULL * np.ones(NELEM_MAX), units="kg/m**3")
-            self.add_input("platform_elem_E", NULL * np.ones(NELEM_MAX), units="Pa")
-            self.add_input("platform_elem_G", NULL * np.ones(NELEM_MAX), units="Pa")
+            _, n_node_plat, n_elem_plat = platform_sizes(modopt) if modopt['flags']["floating"] else (None, 1, 1)
+            self.add_input("platform_nodes", NULL * np.ones((n_node_plat, 3)), units="m")
+            self.add_input("platform_elem_n1", NULL * np.ones(n_elem_plat, dtype=np.int_))
+            self.add_input("platform_elem_n2", NULL * np.ones(n_elem_plat, dtype=np.int_))
+            self.add_input("platform_elem_D", NULL * np.ones(n_elem_plat), units="m")
+            self.add_input("platform_elem_t", NULL * np.ones(n_elem_plat), units="m")
+            self.add_input("platform_elem_rho", NULL * np.ones(n_elem_plat), units="kg/m**3")
+            self.add_input("platform_elem_E", NULL * np.ones(n_elem_plat), units="Pa")
+            self.add_input("platform_elem_G", NULL * np.ones(n_elem_plat), units="Pa")
             self.add_input("platform_total_center_of_mass", np.zeros(3), units="m")
             self.add_input("platform_mass", 0.0, units="kg")
             self.add_input("platform_I_total", np.zeros(6), units="kg*m**2")
