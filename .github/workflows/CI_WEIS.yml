@@ -59,6 +59,9 @@ jobs:
             done
             if [[ "$RUNNER_OS" == "Windows" ]]; then
                 printf -- '  - libgfortran\n  - zeromq\n' >> environment_ci.yml  # for the released ROSCO
+                # The matrix product of OpenBLAS 0.3.34 crashes on AMD processors with AVX-512, which only some runners have:
+                # https://github.com/conda-forge/openblas-feedstock/issues/196
+                echo "  - libopenblas!=0.3.34" >> environment_ci.yml
             else
                 echo "  - fortran-compiler" >> environment_ci.yml
             fi
@@ -146,6 +149,10 @@ jobs:
             conda list
             which -a mpiexec mpirun || true
             printenv | sort
+            # Crashes that depend on the processor of the runner look like random failures
+            python -c "import numpy; numpy.show_runtime()"
+            if [[ "$RUNNER_OS" == "Linux" ]]; then lscpu; fi
+            if [[ "$RUNNER_OS" == "Windows" ]]; then powershell -Command "(Get-CimInstance Win32_Processor).Name"; fi
           
       # Install WEIS
       - name: Install WEIS
