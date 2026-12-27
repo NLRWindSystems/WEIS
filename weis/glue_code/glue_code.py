@@ -948,6 +948,7 @@ class WindPark(om.Group):
                 self.connect("hub.cone", "tcons_post.precone")
                 self.connect("drivetrain.uptilt", "tcons_post.tilt")
                 self.connect("drivetrain.overhang", "tcons_post.overhang")
+                self.connect("drivetrain.distance_tt_hub", "tcons_post.distance_tt_hub")
                 self.connect("tower.ref_axis", "tcons_post.ref_axis_tower")
                 self.connect("tower.diameter", "tcons_post.outer_diameter_full")
 

@@ -602,7 +602,7 @@ class FASTLoadCases(ExplicitComponent):
         self.add_output('max_pitch_rate_sim',    val=0.0, units='deg/s', desc='Maximum pitch command rate over all simulations')  # is this over a set of sims?
 
         # Blade outputs
-        self.add_output('max_TipDxc', val=0.0, units='m', desc='Maximum of channel TipDxc, i.e. out of plane tip deflection. For upwind rotors, the max value is tower the tower')
+        self.add_output('max_TipDxc', val=0.0, units='m', desc='Maximum of channel TipDxc, i.e. out of plane tip deflection. For upwind rotors, the max value is toward the tower.  For downwind rotors, this is the minimum, which is negative toward the tower')
         self.add_output('max_RootMyb', val=0.0, units='kN*m', desc='Maximum of the signals RootMyb1, RootMyb2, ... across all n blades representing the maximum blade root flapwise moment')
         self.add_output('max_RootMyc', val=0.0, units='kN*m', desc='Maximum of the signals RootMyb1, RootMyb2, ... across all n blades representing the maximum blade root out of plane moment')
         self.add_output('max_RootMzb', val=0.0, units='kN*m', desc='Maximum of the signals RootMzb1, RootMzb2, ... across all n blades representing the maximum blade root torsional moment')
@@ -3003,7 +3003,7 @@ class FASTLoadCases(ExplicitComponent):
         # Analysis
         comp_aero = any([cl[('Fst', 'CompAero')] for cl in self.case_list if ('Fst','CompAero') in cl]) or bool(self.fst_vt['Fst']['CompAero'])   # do any sims have required AeroDyn channels?
         if self.options['modeling_options']['flags']['blade'] and comp_aero:
-            self.get_blade_loading(inputs, outputs)
+            self.get_blade_loading(inputs, discrete_inputs, outputs)
             
         if self.options['modeling_options']['flags']['tower']:
             self.get_tower_loading(inputs, outputs)
@@ -3044,7 +3044,7 @@ class FASTLoadCases(ExplicitComponent):
         if modopt['OL2CL']['flag']:
             self.get_OL2CL_error(outputs)
 
-    def get_blade_loading(self, inputs, outputs):
+    def get_blade_loading(self, inputs, discrete_inputs, outputs):
         """
         Find the spanwise loading along the blade span.
 
@@ -3063,6 +3063,9 @@ class FASTLoadCases(ExplicitComponent):
             defl_mag = [max(sum_stats['TipDxc1']['max']), max(sum_stats['TipDxc2']['max']), max(sum_stats['TipDxc3']['max'])]
         # Get the maximum out of plane blade deflection
         outputs["max_TipDxc"] = np.max(defl_mag)
+        if 'rotor_orientation' in discrete_inputs and discrete_inputs['rotor_orientation'] == 'downwind':
+            # The tower is on the upwind side of the blades
+            outputs["max_TipDxc"] = min(min(sum_stats[f'TipDxc{k + 1}']['min']) for k in range(self.n_blades))
 
         # Return moments around x and y and axial force along blade span at instance of largest flapwise bending moment at each node
         My_chans = ["RootMyb", "Spn1MLyb", "Spn2MLyb", "Spn3MLyb", "Spn4MLyb", "Spn5MLyb", "Spn6MLyb", "Spn7MLyb", "Spn8MLyb", "Spn9MLyb"]
