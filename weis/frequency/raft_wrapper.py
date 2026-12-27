@@ -6,6 +6,20 @@ from wisdem.commonse.environment import PowerWind
 from raft.omdao_raft import RAFT_OMDAO
 from weis.dlc_driver.dlc_generator    import DLCGenerator
 
+def split_variable_ballast(s_ballast, rho_ballast, height):
+    """Fill height of the water in each ballast tank of a member.
+
+    FloatingSE fills the tanks with water one after the other.  It gives one height for the member, from the bottom of the
+    first of these tanks to the surface of the water.  Entries of permanent ballast are zero.
+    """
+    water = np.asarray(rho_ballast) <= 1100.0
+    fill = np.zeros(len(water))
+    if np.any(water):
+        bottom, top = s_ballast[water, 0], s_ballast[water, 1]
+        fill[water] = np.clip(bottom[0] + height - bottom, 0.0, top - bottom)
+    return fill
+
+
 class RAFT_WEIS(om.Group):
 
     def initialize(self):
@@ -275,7 +289,7 @@ class RAFT_WEIS_Prep(om.ExplicitComponent):
                 outputs[f"platform_member{k+1}_Ca"][:, 0] = inputs[f"member{k}:Ca"] if np.all(inputs[f"member{k}:Ca"]>0.0) else 1
                 outputs[f"platform_member{k+1}_Cd"][:, 0] = inputs[f"member{k}:Cd"] if np.all(inputs[f"member{k}:Cd"]>0.0) else 1
                 outputs[f"platform_member{k+1}_Ca"][:, 1] = inputs[f"member{k}:Cay"] if np.all(inputs[f"member{k}:Cay"]>0.0) else 1
-                outputs[f"platform_member{k+1}_Cd"][:, 0] = inputs[f"member{k}:Cdy"] if np.all(inputs[f"member{k}:Cdy"]>0.0) else 1
+                outputs[f"platform_member{k+1}_Cd"][:, 1] = inputs[f"member{k}:Cdy"] if np.all(inputs[f"member{k}:Cdy"]>0.0) else 1
 
             # Ring stiffener discretization conversion
             if ( (float(inputs[f"member{k}:ring_stiffener_spacing"][0]) > 0.0) and
@@ -295,6 +309,7 @@ class RAFT_WEIS_Prep(om.ExplicitComponent):
             h_ballast = inputs[f"member{k}:ballast_height"]
             l_fill = np.zeros(s_grid.size-1)
             rho_fill = np.zeros(s_grid.size-1)
+            h_water = split_variable_ballast(s_ballast, rho_ballast, var_height[k])
             for ii in range(s_ballast.shape[0]):
                 iball = np.where(s_ballast[ii,0] >= s_grid)[0][-1]
                 rho_fill[iball] = rho_ballast[ii]
@@ -302,7 +317,7 @@ class RAFT_WEIS_Prep(om.ExplicitComponent):
                 if rho_ballast[ii] > 1100.0: # not variable/water
                     l_fill[iball] = h_ballast[ii]
                 else:
-                    l_fill[iball] = var_height[k]
+                    l_fill[iball] = h_water[ii]
 
             # fix ballast l_fill for RAFT: it does not want l_fill > section size
             # add ballast from last section to next
