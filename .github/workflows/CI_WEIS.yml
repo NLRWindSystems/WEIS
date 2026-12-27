@@ -113,13 +113,19 @@ jobs:
       # Don't delete after this
 
       # TEMPORARY, see above: branches of the other codes, and the packages from the pip section of environment.yml.
-      # ROSCO has to be compiled, so Windows uses the released package.  WEIS has openfast-io 4.2 and ROSCO asks for 5.0,
-      # therefore --no-deps.
+      # ROSCO has to be compiled, so Windows uses the library of the released package, with the two files of the toolbox that
+      # the branch changes.  WEIS has openfast-io 4.2 and ROSCO asks for 5.0, therefore --no-deps.  The solver of conda refuses
+      # that combination even so, but does not run for the address of a package.
       - name: Install feature branches of WISDEM, ROSCO and RAFT
         run: |
             B=archive/refs/heads/analytic-derivatives.zip
             if [[ "$RUNNER_OS" == "Windows" ]]; then
-                conda install -y --no-deps conda-forge::rosco=2.10.6
+                URL=$(conda search --json --override-channels -c conda-forge "rosco=2.10.6" | python -c "import json, sys; tag = 'py%d%d' % sys.version_info[:2]; sys.stdout.write(next(p['url'] for p in json.load(sys.stdin)['rosco'] if tag in p['build']))")
+                conda install -y "$URL"
+                TOOLBOX=$(python -c "import sys, sysconfig; sys.stdout.write(sysconfig.get_path('platlib').replace(chr(92), '/') + '/rosco/toolbox')")
+                for f in controller.py inputs/toolbox_schema.yaml; do
+                    curl -fsSL --retry 3 -o "$TOOLBOX/$f" "https://raw.githubusercontent.com/NREL/ROSCO/analytic-derivatives/rosco/toolbox/$f"
+                done
             else
                 python -m pip install --no-deps --no-build-isolation -v "https://github.com/NREL/ROSCO/$B"
             fi
