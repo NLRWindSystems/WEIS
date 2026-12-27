@@ -339,31 +339,25 @@ class PoseOptimizationWEIS(PoseOptimization):
         tower_constr = self.opt["constraints"]["tower"]
         if tower_constr["global_buckling"]["flag"] and self.modeling['OpenFAST']['flag']:
             # Remove generic WISDEM one
-            name = 'towerse.post.constr_global_buckling'
-            if name in wt_opt.model._responses:
-                wt_opt.model._responses.pop( name )
-            if name in wt_opt.model._static_responses:
-                wt_opt.model._static_responses.pop( name )
+            for name in ('towerse.post.constr_global_buckling', 'towerse_heel.post.constr_global_buckling'):  # the second for floating turbines
+                wt_opt.model._responses.pop( name, None )
+                wt_opt.model._static_responses.pop( name, None )
 
             wt_opt.model.add_constraint("towerse_post.constr_global_buckling", upper=1.0)
 
         if tower_constr["shell_buckling"]["flag"] and self.modeling['OpenFAST']['flag']:
             # Remove generic WISDEM one
-            name = 'towerse.post.constr_shell_buckling'
-            if name in wt_opt.model._responses:
-                wt_opt.model._responses.pop( name )
-            if name in wt_opt.model._static_responses:
-                wt_opt.model._static_responses.pop( name )
+            for name in ('towerse.post.constr_shell_buckling', 'towerse_heel.post.constr_shell_buckling'):  # the second for floating turbines
+                wt_opt.model._responses.pop( name, None )
+                wt_opt.model._static_responses.pop( name, None )
 
             wt_opt.model.add_constraint("towerse_post.constr_shell_buckling", upper=1.0)
 
         if tower_constr["stress"]["flag"] and self.modeling['OpenFAST']['flag']:
             # Remove generic WISDEM one
-            name = 'towerse.post.constr_stress'
-            if name in wt_opt.model._responses:
-                wt_opt.model._responses.pop( name )
-            if name in wt_opt.model._static_responses:
-                wt_opt.model._static_responses.pop( name )
+            for name in ('towerse.post.constr_stress', 'towerse_heel.post.constr_stress'):  # the second for floating turbines
+                wt_opt.model._responses.pop( name, None )
+                wt_opt.model._static_responses.pop( name, None )
 
             wt_opt.model.add_constraint("towerse_post.constr_stress", upper=1.0)
 
