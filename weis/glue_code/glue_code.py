@@ -903,7 +903,7 @@ class WindPark(om.Group):
                                   "E_full","G_full","rho_full","sigma_y_full",
                                   "section_A", "section_Asx","section_Asy",
                                   "section_Ixx", "section_Iyy", "section_J0",
-                                  "section_rho", "section_E", "section_G", "section_L",
+                                  "section_rho", "section_E", "section_G",
                                   ]
                     for k in tow_params:
                         self.connect(f"towerse.{k}", f"towerse_post.{k}")
