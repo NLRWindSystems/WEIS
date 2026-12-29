@@ -52,6 +52,11 @@ jobs:
                 printf -- '  - petsc4py\n  - mpi4py\n  - openmpi\n  - pyoptsparse\n  - libglu\n' >> environment_ci.yml
                 printf -- '  - netcdf4=1.7.3\n' >> environment_ci.yml
             fi
+            if [[ "$RUNNER_OS" == "Windows" ]]; then
+                # The matrix product of OpenBLAS 0.3.34 crashes on AMD processors with AVX-512, which only some runners have:
+                # https://github.com/conda-forge/openblas-feedstock/issues/196
+                echo "  - libopenblas!=0.3.34" >> environment_ci.yml
+            fi
             printf -- '  - pytest\n  - pytest-cov\n  - coveralls\n  - treon\n' >> environment_ci.yml
             cat environment_ci.yml
 
