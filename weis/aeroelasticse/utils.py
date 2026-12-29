@@ -151,7 +151,7 @@ def OLAFParams(omega_rpm, U0, R, a=0.3, aScale=1.2,
 
     # Adapting desired time step based on glue code time step
     if dt_glue_code is not None:
-        dt_rounded = round(dt_wanted/dt_glue_code)*dt_glue_code
+        dt_rounded = max(1, round(dt_wanted/dt_glue_code))*dt_glue_code
         deltaPsiDeg2 = np.around(omega*dt_rounded *180/np.pi ,2)
         myprint('>>> To satisfy glue-code dt:')
         myprint('    Rounding dt   from {} to {}'.format(dt_wanted, dt_rounded    ))

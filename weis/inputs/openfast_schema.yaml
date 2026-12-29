@@ -33,6 +33,11 @@ properties:
                         maximum: 10.0
                         unit: s
                         description: Integration time step (s)
+                    ModCoupling:
+                        type: integer
+                        enum: [1, 2, 3]
+                        default: 3
+                        description: Module coupling method (switch) {1=loose; 2=tight with fixed Jacobian updates (DT_UJac); 3=tight with automatic Jacobian updates}
                     InterpOrder:
                         type: string
                         enum: ['1','2', linear, Linear, LINEAR, quadratic, Quadratic, QUADRATIC]
@@ -44,6 +49,24 @@ properties:
                         minimum: 0
                         maximum: 10
                         description: Number of correction iterations (-) {0=explicit calculation, i.e., no corrections}
+                    RhoInf:
+                        type: number
+                        minimum: 0.0
+                        maximum: 1.0
+                        default: 1.0
+                        description: Numerical damping parameter for tight coupling generalized-alpha integrator (-) {1=no damping, 0=maximum damping}. If it is not given and BeamDyn is used (CompElast=2), WEIS uses the value of rhoinf in BeamDyn.
+                    ConvTol:
+                        type: number
+                        minimum: 0.0
+                        maximum: 1.0
+                        default: 1.e-4
+                        description: Convergence iteration error tolerance for tight coupling generalized-alpha integrator (-)
+                    MaxConvIter:
+                        type: integer
+                        minimum: 1
+                        maximum: 1000
+                        default: 6
+                        description: Maximum number of convergence iterations for tight coupling generalized-alpha integrator (-)
                     DT_UJac:
                         type: number
                         default: 99999.0
@@ -57,6 +80,11 @@ properties:
                         minimum: 0.0
                         maximum: 1e9
                         description: Scaling factor used in Jacobians (-)
+                    NRotors:
+                        type: integer
+                        enum: [1]
+                        default: 1
+                        description: Number of rotors in the turbine (-). Only one rotor is supported by WEIS.
                     CompElast:
                         type: integer
                         enum: [0,1,2]
@@ -71,7 +99,7 @@ properties:
                         type: integer
                         enum: [0,1,2]
                         default: 2
-                        description: Compute aerodynamic loads (switch) {0=None; 1=AeroDyn v14; 2=AeroDyn v15}
+                        description: Compute aerodynamic loads (switch) {0=None; 1=AeroDisk; 2=AeroDyn}
                     CompServo:
                         type: integer
                         enum: [0,1]
@@ -102,11 +130,22 @@ properties:
                         enum: [0,1,2]
                         default: 0
                         description: Compute ice loads (switch) {0=None; 1=IceFloe; 2=IceDyn}
+                    CompSoil:
+                        type: integer
+                        enum: [0]
+                        default: 0
+                        description: Compute soil-structural dynamics (switch) {0=None; 1=SoilDyn}. SoilDyn is not supported by WEIS.
                     MHK:
                         type: integer
                         enum: [0,1,2]
                         default: 0
                         description: MHK turbine type (switch) {0=Not an MHK turbine; 1=Fixed MHK turbine; 2=Floating MHK turbine}
+                    MirrorRotor:
+                        type: array
+                        items:
+                            type: boolean
+                        default: [False]
+                        description: Flag to reverse the rotation direction of each rotor {False=normal, True=mirror}
                     Gravity:
                         type: number
                         default: 9.81
@@ -196,6 +235,10 @@ properties:
                         type: string
                         default: none
                         description: Name of file containing ice input parameters (quoted string)
+                    SoilFile:
+                        type: string
+                        default: none
+                        description: Name of file containing the SoilDyn input parameters (quoted string)
                     SumPrint: &sumprint
                         type: boolean
                         default: False
@@ -659,10 +702,6 @@ properties:
                         type: boolean
                         default: False
                         description: Perform cavitation check (flag) TRUE will turn off unsteady aerodynamics
-                    Buoyancy:
-                        type: boolean
-                        default: False
-                        description: Include buoyancy effects (flag)
                     NacelleDrag:
                         type: boolean
                         default: False
@@ -1079,6 +1118,14 @@ properties:
                         # minimum: 0.
                         # maximum: 10.
                         description: Turbulence buoyancy coefficient
+                    TwrCp:
+                        type: number
+                        default: 0.0
+                        description: Tower dynamic pressure coefficient (-) [used only when MHK=1 or 2]
+                    TwrCa:
+                        type: number
+                        default: 0.0
+                        description: Tower added mass coefficient (-) [used only when MHK=1 or 2]
                     SumPrint: *sumprint
             ElastoDyn: &ofelastodyn
                 type: object
@@ -1108,6 +1155,10 @@ properties:
                         type: boolean
                         default: True
                         description: First edgewise blade mode DOF (flag)
+                    PitchDOF:
+                        type: boolean
+                        default: False
+                        description: Blade pitch DOF (flag). If False, the pitch angle follows the command of the controller. If True, it also depends on PitSpr and PitDamp in ServoDyn and on PBrIner and BlPIner.
                     TeetDOF:
                         type: boolean
                         default: False
@@ -1497,6 +1548,42 @@ properties:
                         maximum: 100000.0
                         unit: s
                         description: Time to begin tabular output (s) (currently unused)
+                    PBrIner(1):
+                        type: number
+                        unit: kg*m^2
+                        minimum: 0.0
+                        default: 0.0
+                        description: Pitch bearing and actuator inertia of blade 1 [used only when PitchDOF=True]
+                    PBrIner(2):
+                        type: number
+                        unit: kg*m^2
+                        minimum: 0.0
+                        default: 0.0
+                        description: Pitch bearing and actuator inertia of blade 2 [used only when PitchDOF=True]
+                    PBrIner(3):
+                        type: number
+                        unit: kg*m^2
+                        minimum: 0.0
+                        default: 0.0
+                        description: Pitch bearing and actuator inertia of blade 3 [used only when PitchDOF=True]
+                    BlPIner(1):
+                        type: number
+                        unit: kg*m^2
+                        minimum: 0.0
+                        default: 0.0
+                        description: Pitch inertia of the undeflected blade 1 [used only when PitchDOF=True]
+                    BlPIner(2):
+                        type: number
+                        unit: kg*m^2
+                        minimum: 0.0
+                        default: 0.0
+                        description: Pitch inertia of the undeflected blade 2 [used only when PitchDOF=True]
+                    BlPIner(3):
+                        type: number
+                        unit: kg*m^2
+                        minimum: 0.0
+                        default: 0.0
+                        description: Pitch inertia of the undeflected blade 3 [used only when PitchDOF=True]
             ElastoDynBlade: &ofelastodynblade
                 type: object
                 default: {}
@@ -1736,31 +1823,6 @@ properties:
                         maximum: 50
                         default: 10
                         description: Order of interpolation (basis) function (-)
-                    UsePitchAct:
-                        type: boolean
-                        default: False
-                        description: Whether a pitch actuator should be used (flag)
-                    PitchJ:
-                        type: number
-                        minimum: 0.0
-                        maximum: 1e12
-                        default: 200.0
-                        unit: kg*m^2
-                        description: Pitch actuator inertia (kg-m^2) [used only when UsePitchAct is true]
-                    PitchK:
-                        type: number
-                        minimum: 0.0
-                        maximum: 1e12
-                        default: 2e7
-                        unit: kg*m^2/s^2
-                        description: Pitch actuator stiffness (kg-m^2/s^2) [used only when UsePitchAct is true]
-                    PitchC:
-                        type: number
-                        minimum: 0.0
-                        maximum: 1e12
-                        default: 5e5
-                        unit: kg*m^2/s
-                        description: Pitch actuator damping (kg-m^2/s) [used only when UsePitchAct is true]
                     SumPrint: *sumprint
                     OutFmt: *outfmt
                     NNodeOuts:
@@ -1779,9 +1841,9 @@ properties:
                 properties:
                     damp_type:
                         type: integer
-                        enum: [0, 1]
+                        enum: [0, 1, 2]
                         default: 1
-                        description: Damping type, 0 no damping; 1 damped
+                        description: Damping type (switch) {0=none, 1=stiffness-proportional, 2=modal}
                     mu1:
                         type: number
                         minimum: 0.0
@@ -1818,6 +1880,19 @@ properties:
                         maximum: 1.
                         default: 1.e-4
                         description: Stiffness proportional damping coefficient in torsional direction (around z). mu6 is often assumed equal to mu3.
+                    n_modes:
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+                        default: 1
+                        description: Number of modal damping coefficients (-) [used only if damp_type=2]
+                    zeta:
+                        type: array
+                        items:
+                            type: number
+                            minimum: 0.0
+                        default: [0.0]
+                        description: Damping coefficients for mode 1 through n_modes (-) [used only if damp_type=2]
             HydroDyn: &ofhydrodyn
                 type: object
                 default: {}
@@ -1965,6 +2040,13 @@ properties:
                             type: number
                             minItems: 1
                         description: The yt offset of the center of buoyancy (COB) from the platform reference point (meters) [only used when PotMod=1]
+                    NAddDOF:
+                        type: array
+                        items:
+                            type: integer
+                            minimum: 0
+                        default: [0]
+                        description: Number of additional generalized DOF of each WAMIT body (-) [1 to NBody] [0 if NBody>1; only used when PotMod=1]
                     MnDrift:
                         type: integer
                         enum: [0, 7, 8, 9, 10, 11, 12]
@@ -2042,6 +2124,11 @@ properties:
                         enum: [0, 2]
                         default: 0
                         description: 'Method of computing distributed added-mass force. (0: Only and always on nodes below SWL at the undisplaced position. 2: Up to the instantaneous free surface) [overwrite to 0 when WaveMod = 0 or 6 or when WaveStMod = 0 in SeaState]'
+                    HstMod:
+                        type: integer
+                        enum: [0, 1]
+                        default: 1
+                        description: 'Method of computing hydrostatic loads (switch) {0: up to the still water level, 1: up to the instantaneous free surface} [overwrite to 0 when WaveMod = 0 or 6 or when WaveStMod = 0 in SeaState]'
                     NMOutputs:
                         type: integer
                         minimum: 0
@@ -2187,6 +2274,36 @@ properties:
                     GuyanDamp4: *guyan_damp
                     GuyanDamp5: *guyan_damp
                     GuyanDamp6: *guyan_damp
+                    RBSurge:
+                        type: number
+                        unit: m
+                        default: 0.0
+                        description: Initial surge of the substructure [used only for floating structures with more than one transition piece]
+                    RBSway:
+                        type: number
+                        unit: m
+                        default: 0.0
+                        description: Initial sway of the substructure [used only for floating structures with more than one transition piece]
+                    RBHeave:
+                        type: number
+                        unit: m
+                        default: 0.0
+                        description: Initial heave of the substructure [used only for floating structures with more than one transition piece]
+                    RBRoll:
+                        type: number
+                        unit: deg
+                        default: 0.0
+                        description: Initial roll of the substructure [used only for floating structures with more than one transition piece]
+                    RBPitch:
+                        type: number
+                        unit: deg
+                        default: 0.0
+                        description: Initial pitch of the substructure [used only for floating structures with more than one transition piece]
+                    RBYaw:
+                        type: number
+                        unit: deg
+                        default: 0.0
+                        description: Initial yaw of the substructure [used only for floating structures with more than one transition piece]
                     SumPrint: *sumprint
                     OutCBModes:
                         type: integer
@@ -2317,19 +2434,70 @@ properties:
                         unit: s
                         minimum: 0.
                         description: Time to enable active pitch control (s) [unused when PCMode=0]
-                    TPitManS1:
+                    PitNeut(1):
+                        type: number
+                        unit: deg
+                        default: 0.0
+                        description: Neutral pitch position of blade 1, where the moment of the pitch spring is zero [used only when PitchDOF=True in ElastoDyn]
+                    PitNeut(2):
+                        type: number
+                        unit: deg
+                        default: 0.0
+                        description: Neutral pitch position of blade 2, where the moment of the pitch spring is zero [used only when PitchDOF=True in ElastoDyn]
+                    PitNeut(3):
+                        type: number
+                        unit: deg
+                        default: 0.0
+                        description: Neutral pitch position of blade 3, where the moment of the pitch spring is zero [used only when PitchDOF=True in ElastoDyn]
+                    PitSpr(1):
+                        type: number
+                        unit: N*m/rad
+                        minimum: 0.0
+                        default: 0.0
+                        description: Pitch spring constant of blade 1 [used only when PitchDOF=True in ElastoDyn]
+                    PitSpr(2):
+                        type: number
+                        unit: N*m/rad
+                        minimum: 0.0
+                        default: 0.0
+                        description: Pitch spring constant of blade 2 [used only when PitchDOF=True in ElastoDyn]
+                    PitSpr(3):
+                        type: number
+                        unit: N*m/rad
+                        minimum: 0.0
+                        default: 0.0
+                        description: Pitch spring constant of blade 3 [used only when PitchDOF=True in ElastoDyn]
+                    PitDamp(1):
+                        type: number
+                        unit: N*m*s/rad
+                        minimum: 0.0
+                        default: 0.0
+                        description: Pitch damping constant of blade 1 [used only when PitchDOF=True in ElastoDyn]
+                    PitDamp(2):
+                        type: number
+                        unit: N*m*s/rad
+                        minimum: 0.0
+                        default: 0.0
+                        description: Pitch damping constant of blade 2 [used only when PitchDOF=True in ElastoDyn]
+                    PitDamp(3):
+                        type: number
+                        unit: N*m*s/rad
+                        minimum: 0.0
+                        default: 0.0
+                        description: Pitch damping constant of blade 3 [used only when PitchDOF=True in ElastoDyn]
+                    TPitManS(1):
                         type: number
                         minimum: 0.
                         unit: s
                         default: 99999.
                         description: Time to start override pitch maneuver for blade 1 and end standard pitch control (s)
-                    TPitManS2:
+                    TPitManS(2):
                         type: number
                         minimum: 0.
                         unit: s
                         default: 99999.
                         description: Time to start override pitch maneuver for blade 2 and end standard pitch control (s)
-                    TPitManS3:
+                    TPitManS(3):
                         type: number
                         minimum: 0.
                         unit: s
@@ -3086,6 +3254,11 @@ properties:
                             # default: 0.0
                             # unit: m
                             maxItems: 9
+                    WvCrntMod:
+                        type: integer
+                        enum: [0, 1, 2]
+                        default: 0
+                        description: 'Combined wave-current modeling option (switch) {0: simple superposition, 1: include Doppler effect, 2: include both Doppler effect and wave amplitude/spectrum scaling}'
             outlist: &ofoutlist
                 type: object
                 default: {}

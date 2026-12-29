@@ -31,7 +31,6 @@ from openfast_io.turbsim_file   import TurbSimFile
 from weis.aeroelasticse.utils import OLAFParams, generate_wind_files
 from rosco.toolbox import control_interface as ROSCO_ci
 from pCrunch import AeroelasticOutput, FatigueParams
-from weis.control.dtqp_wrapper          import dtqp_wrapper
 from openfast_io.StC_defaults        import default_StC_vt
 from weis.aeroelasticse.CaseGen_General import case_naming
 from wisdem.inputs import load_yaml, write_yaml
@@ -118,12 +117,12 @@ class FASTLoadCases(ExplicitComponent):
         self.n_span        = n_span    = rotorse_options['n_span']
         self.n_pc          = n_pc      = rotorse_options['n_pc']
         # Number of wind speeds for AEP calculation
-        self.n_ws_aep = n_ws_aep = modopt['DLC_driver']['n_ws_aep']
+        self.n_ws_aep = modopt['DLC_driver']['n_ws_aep']
 
         # Environmental Conditions needed regardless of where model comes from
         self.add_input('V_cutin', val=0.0, units='m/s', desc='Minimum wind speed where turbine operates (cut-in)')
         self.add_input('V_cutout', val=0.0, units='m/s', desc='Maximum wind speed where turbine operates (cut-out)')
-        self.add_input('Vrated', val=0.0, units='m/s', desc='rated wind speed')
+        self.add_input('Vrated', val=np.nan, units='m/s', desc='rated wind speed')
         self.add_input('hub_height', val=0.0, units='m', desc='hub height')
         self.add_discrete_input('turbulence_class', val='A', desc='IEC turbulence class')
         self.add_discrete_input('turbine_class', val='I', desc='IEC turbine class')
@@ -223,6 +222,9 @@ class FASTLoadCases(ExplicitComponent):
             # ServoDyn Inputs
             self.add_input('generator_efficiency',   val=1.0,              desc='Generator efficiency')
             self.add_input('max_pitch_rate',         val=0.0,        units='deg/s',          desc='Maximum allowed blade pitch rate')
+            self.add_input('VS_RefSpd',              val=0.0,        units='rad/s',          desc='Rated generator speed from ROSCO tuning')
+            self.add_input('VS_RtTq',                val=0.0,        units='N*m',            desc='Rated generator torque from ROSCO tuning')
+            self.add_input('VS_Rgn2K',               val=0.0,        units='N*m/(rad/s)**2', desc='Region 2 torque constant from ROSCO tuning')
 
             # StC or TMD inputs; structural control and tuned mass dampers
 
@@ -470,6 +472,23 @@ class FASTLoadCases(ExplicitComponent):
             self.add_input('TMD_stiffness',    val=np.zeros(n_TMDs), units='N/m',        desc='TMD Stiffnes')
             self.add_input('TMD_damping',      val=np.zeros(n_TMDs), units='N/(m/s)',    desc='TMD Damping')
 
+        # Generic DISCON params
+        if not self.options['modeling_options']['ROSCO']['flag']:
+            # If the ROSCO flag were on, the DISCON params would have gone there
+
+            discon_dvs = self.options['opt_options']['design_variables']['control']['discon']
+            for dv in discon_dvs:
+                ivc_units = None
+                if 'units' in dv:
+                    ivc_units = dv['units']
+
+                ivc_desc = None
+                if 'description' in dv:
+                    ivc_desc = dv['description']
+
+                self.add_input(f'discon:{dv["name"]}', val=dv['start'], units=ivc_units, desc=ivc_desc)
+                
+
         # OpenFAST options
         OFmgmt = modopt['General']['openfast_configuration']
         self.model_only = OFmgmt['model_only']
@@ -542,19 +561,19 @@ class FASTLoadCases(ExplicitComponent):
         
 
         # Rotor power outputs
-        if n_ws_aep > 0:
-            self.add_output('V', val=np.zeros(n_ws_aep), units='m/s', desc='wind speed vector from the OF simulations')
-            self.add_output('P', val=np.zeros(n_ws_aep), units='W', desc='rotor electrical power')
-            self.add_output('P_std', val=np.zeros(n_ws_aep), units='W', desc='standard deviation of rotor electrical power')
-            self.add_output('Cp', val=np.zeros(n_ws_aep), desc='rotor aero power coefficient')
-            self.add_output('Ct', val=np.zeros(n_ws_aep), desc='rotor aero thrust coefficient')
-            self.add_output('Omega', val=np.zeros(n_ws_aep), units='rpm', desc='rotation speeds')
-            self.add_output('Omega_std', val=np.zeros(n_ws_aep), units='rpm', desc='standard deviation of rotation speeds')
-            self.add_output('pitch', val=np.zeros(n_ws_aep), units='deg', desc='pitch angles')
-            self.add_output('pitch_std', val=np.zeros(n_ws_aep), units='deg', desc='standard deviation of pitch angles')
-            self.add_output('Thrust', val=np.zeros(n_ws_aep), units='N', desc='rotor thrust')
-            self.add_output('Thrust_std', val=np.zeros(n_ws_aep), units='N', desc='standard deviation of rotor thrust')
-            self.add_output('AEP', val=0.0, units='kW*h', desc='annual energy production reconstructed from the openfast simulations')
+        if self.n_ws_aep > 0:
+            self.add_output('V', val=np.zeros(self.n_ws_aep), units='m/s', desc='wind speed vector from the OF simulations')
+            self.add_output('P', val=np.zeros(self.n_ws_aep), units='W', desc='rotor electrical power')
+            self.add_output('P_std', val=np.zeros(self.n_ws_aep), units='W', desc='standard deviation of rotor electrical power')
+            self.add_output('Cp', val=np.zeros(self.n_ws_aep), desc='rotor aero power coefficient')
+            self.add_output('Ct', val=np.zeros(self.n_ws_aep), desc='rotor aero thrust coefficient')
+            self.add_output('Omega', val=np.zeros(self.n_ws_aep), units='rpm', desc='rotation speeds')
+            self.add_output('Omega_std', val=np.zeros(self.n_ws_aep), units='rpm', desc='standard deviation of rotation speeds')
+            self.add_output('pitch', val=np.zeros(self.n_ws_aep), units='deg', desc='pitch angles')
+            self.add_output('pitch_std', val=np.zeros(self.n_ws_aep), units='deg', desc='standard deviation of pitch angles')
+            self.add_output('Thrust', val=np.zeros(self.n_ws_aep), units='N', desc='rotor thrust')
+            self.add_output('Thrust_std', val=np.zeros(self.n_ws_aep), units='N', desc='standard deviation of rotor thrust')
+            self.add_output('AEP', val=0.0, units='kW*h', desc='annual energy production reconstructed from the openfast simulations, only computed when multiple wind speeds are run, and only used for LCOE when the AEP DLC is set up')
 
         self.add_output('My_std',      val=0.0,            units='N*m',  desc='standard deviation of blade root flap bending moment in out-of-plane direction')
         self.add_output('flp1_std',    val=0.0,            units='deg',  desc='standard deviation of trailing-edge flap angle')
@@ -725,7 +744,13 @@ class FASTLoadCases(ExplicitComponent):
                 fst_vt['HydroDyn']['AddF0'] = [[F0] for F0 in fst_vt['HydroDyn']['AddF0']]
 
             if modopt['ROSCO']['flag']:
+                # modopt DISCON_in is populated in tune_rosco if the ROSCO flag is true
                 fst_vt['DISCON_in'] = modopt['General']['openfast_configuration']['fst_vt']['DISCON_in']
+            else:
+                # If we're not tuning ROSCO, this iwll update DISCON inputs
+                discon_dvs = self.options['opt_options']['design_variables']['control']['discon']
+                for dv in discon_dvs:
+                    fst_vt['DISCON_in'][dv['name']] = inputs[f'discon:{dv["name"]}']
 
         #  Allow user-defined OpenFAST options to override WISDEM-generated ones
         #  Re-load modeling options without defaults to learn only what needs to change, has already been validated when first loaded
@@ -741,11 +766,10 @@ class FASTLoadCases(ExplicitComponent):
         # Takes modeling options and applies them to fst_vt
         fst_vt = self.load_FAST_model_opts(fst_vt,modopts_no_defaults)
 
-        # Fix TwrTI, Cb: WEIS modeling options have it as a single value...
-        if not hasattr(fst_vt['AeroDyn']['TwrTI'],'__len__'):
-            fst_vt['AeroDyn']['TwrTI'] = [fst_vt['AeroDyn']['TwrTI']] * len(fst_vt['AeroDyn']['TwrElev'])
-        if not hasattr(fst_vt['AeroDyn']['TwrCb'],'__len__'):
-            fst_vt['AeroDyn']['TwrCb'] = [fst_vt['AeroDyn']['TwrCb']] * len(fst_vt['AeroDyn']['TwrElev'])
+        # Fix TwrTI, Cb, Cp, Ca: WEIS modeling options have it as a single value...
+        for key in ['TwrTI', 'TwrCb', 'TwrCp', 'TwrCa']:
+            if not hasattr(fst_vt['AeroDyn'][key],'__len__'):
+                fst_vt['AeroDyn'][key] = [fst_vt['AeroDyn'][key]] * len(fst_vt['AeroDyn']['TwrElev'])
         
         # Apply modeling overrides for faster testing
         if modopt['General']['test_mode']:
@@ -886,7 +910,8 @@ class FASTLoadCases(ExplicitComponent):
                         output.to_df().to_pickle(os.path.join(self.FAST_runDirectory,sim_name+'.p'))
 
                 elif modopt['OpenFAST_Linear']['DTQP']['flag']:
-
+                    raise Exception('DTQP is an experimental feature and is not currently supported.')
+                    from weis.control.dtqp_wrapper          import dtqp_wrapper
                     dtqp_wrapper(
                         LinearTurbine, 
                         level2_disturbance, 
@@ -1001,7 +1026,11 @@ class FASTLoadCases(ExplicitComponent):
             
         if 'ServoDyn' in modeling_options['OpenFAST']:    
             for key in modeling_options['OpenFAST']['ServoDyn']:
-                fst_vt['ServoDyn'][key] = modeling_options['OpenFAST']['ServoDyn'][key]
+                new_key = key
+                if key in ['TPitManS1', 'TPitManS2', 'TPitManS3']:  # names before openfast_io 5
+                    new_key = f'TPitManS({key[-1]})'
+                    logger.warning(f'The ServoDyn option {key} is now called {new_key}. Please update your modeling options.')
+                fst_vt['ServoDyn'][new_key] = modeling_options['OpenFAST']['ServoDyn'][key]
 
         if 'SubDyn' in modeling_options['OpenFAST']:    
             for key in modeling_options['OpenFAST']['SubDyn']:
@@ -1089,9 +1118,9 @@ class FASTLoadCases(ExplicitComponent):
         fst_vt['ServoDyn']['PitManRat(2)'] = float(inputs['max_pitch_rate'][0])
         fst_vt['ServoDyn']['PitManRat(3)'] = float(inputs['max_pitch_rate'][0])
         # Tune simple variable speed controller in ServoDyn, mostly to support free-free rotor configurations during linearization
-        fst_vt['ServoDyn']['VS_RtGnSp'] = fst_vt['DISCON_in']['VS_RefSpd'] * 30. / np.pi # rpm
-        fst_vt['ServoDyn']['VS_RtTq'] = fst_vt['DISCON_in']['VS_RtTq'] # Nm
-        fst_vt['ServoDyn']['VS_Rgn2K'] = fst_vt['DISCON_in']['VS_Rgn2K'] / (30./np.pi)**2. # N-m/rpm^2
+        fst_vt['ServoDyn']['VS_RtGnSp'] = float(inputs['VS_RefSpd'][0]) * 30. / np.pi # rpm
+        fst_vt['ServoDyn']['VS_RtTq'] = float(inputs['VS_RtTq'][0]) # Nm
+        fst_vt['ServoDyn']['VS_Rgn2K'] = float(inputs['VS_Rgn2K'][0]) / (30./np.pi)**2. # N-m/rpm^2
         # Prevent error in OpenFAST
         if fst_vt['ServoDyn']['VS_Rgn2K']*fst_vt['ServoDyn']['VS_RtGnSp']**2. > fst_vt['ServoDyn']['VS_RtTq']:
             fst_vt['ServoDyn']['VS_Rgn2K'] = fst_vt['ServoDyn']['VS_RtTq']/fst_vt['ServoDyn']['VS_RtGnSp']**2.
@@ -1123,6 +1152,8 @@ class FASTLoadCases(ExplicitComponent):
         fst_vt['ElastoDyn']['TowerBsHt'] = tower_base_height # Height of tower base above ground level [onshore] or MSL [offshore] (meters)
         fst_vt['ElastoDyn']['TowerHt']   = tower_top_height
 
+        fst_vt['ElastoDyn']['PtfmRefxt'] = 0. # The platform reference point lies on the tower axis
+        fst_vt['ElastoDyn']['PtfmRefyt'] = 0.
         if modopt['flags']['floating']:
             fst_vt['ElastoDyn']['PtfmMass'] = float(inputs["platform_mass"][0])
             fst_vt['ElastoDyn']['PtfmRIner'] = float(inputs["platform_I_total"][0])
@@ -1186,7 +1217,8 @@ class FASTLoadCases(ExplicitComponent):
         fst_vt['AeroDyn']['TwrDiam']   = twr_d[twr_index:]
         fst_vt['AeroDyn']['TwrCd']     = inputs['tower_cd'][cd_index:]
         fst_vt['AeroDyn']['TwrTI']     = np.ones(len(twr_elev[twr_index:])) * fst_vt['AeroDyn']['TwrTI']
-        fst_vt['AeroDyn']['TwrCb']     = np.ones(len(twr_elev[twr_index:])) * fst_vt['AeroDyn']['TwrCb']
+        for key in ['TwrCb', 'TwrCp', 'TwrCa']:
+            fst_vt['AeroDyn'][key]     = np.ones(len(twr_elev[twr_index:])) * fst_vt['AeroDyn'][key]
 
         z_tow = twr_elev
         z_sec, _ = util.nodal2sectional(z_tow)
@@ -1234,7 +1266,6 @@ class FASTLoadCases(ExplicitComponent):
         fst_vt['ElastoDynBlade']['BlFract']    = (inputs['r']-inputs['Rhub'])/(inputs['Rtip']-inputs['Rhub'])
         fst_vt['ElastoDynBlade']['BlFract'][0] = 0.
         fst_vt['ElastoDynBlade']['BlFract'][-1]= 1.
-        fst_vt['ElastoDynBlade']['PitchAxis']  = inputs['le_location'] / inputs['chord']
         fst_vt['ElastoDynBlade']['StrcTwst']   = inputs['theta'] # to do: structural twist is not nessessarily (nor likely to be) the same as aero twist
         fst_vt['ElastoDynBlade']['BMassDen']   = inputs['blade:rhoA']
         fst_vt['ElastoDynBlade']['FlpStff']    = inputs['blade:EIyy']
@@ -1246,6 +1277,11 @@ class FASTLoadCases(ExplicitComponent):
             fst_vt['ElastoDynBlade']['BldFl1Sh'][i] = inputs['blade:flap_mode_shapes'][0,i] / sum(inputs['blade:flap_mode_shapes'][0,:])
             fst_vt['ElastoDynBlade']['BldFl2Sh'][i] = inputs['blade:flap_mode_shapes'][1,i] / sum(inputs['blade:flap_mode_shapes'][1,:])
             fst_vt['ElastoDynBlade']['BldEdgSh'][i] = inputs['blade:edge_mode_shapes'][0,i] / sum(inputs['blade:edge_mode_shapes'][0,:])
+
+        # BeamDyn needs numerical damping, which comes from the tight coupling integrator since OpenFAST 5.
+        # A value of RhoInf in the modeling options takes precedence, because these are loaded again afterwards.
+        if fst_vt['Fst']['CompElast'] == 2:
+            fst_vt['Fst']['RhoInf'] = fst_vt['BeamDyn']['rhoinf']
 
         # Update BeamDyn Main
         fst_vt['BeamDyn']['DTBeam'] = "Default"
@@ -1288,9 +1324,8 @@ class FASTLoadCases(ExplicitComponent):
         fst_vt['AeroDynBlade']['BlAFID']   = np.asarray(range(1,self.n_span+1))
 
         # TODO: Check these additional values required for MHK applications, setting them to zero for now
-        fst_vt['AeroDynBlade']['BlCb'] = np.zeros(self.n_span)
-        fst_vt['AeroDynBlade']['BlCenBn'] = np.zeros(self.n_span)
-        fst_vt['AeroDynBlade']['BlCenBt'] = np.zeros(self.n_span)
+        for key in ['t_c', 'BlCb', 'BlCenBn', 'BlCenBt', 'BlCpn', 'BlCpt', 'BlCan', 'BlCat', 'BlCam']:
+            fst_vt['AeroDynBlade'][key] = np.zeros(self.n_span)
 
         # Update AeroDyn Airfoile Input Files
         # airfoils = inputs['airfoils']
@@ -2012,6 +2047,7 @@ class FASTLoadCases(ExplicitComponent):
             fst_vt['SubDyn']['JointType'] = np.ones( n_joints, dtype=np.int_).tolist()
             fst_vt['SubDyn']['JointDirX'] = fst_vt['SubDyn']['JointDirY'] = fst_vt['SubDyn']['JointDirZ'] = np.zeros( n_joints )
             fst_vt['SubDyn']['JointStiff'] = np.zeros( n_joints )
+            fst_vt['SubDyn']['TPID'] = [1] * fst_vt['SubDyn']['NInterf']   # one transition piece
             fst_vt['SubDyn']['ItfTDXss'] = fst_vt['SubDyn']['ItfTDYss'] = fst_vt['SubDyn']['ItfTDZss'] = [1]
             fst_vt['SubDyn']['ItfRDXss'] = fst_vt['SubDyn']['ItfRDYss'] = fst_vt['SubDyn']['ItfRDZss'] = [1]
             fst_vt['SubDyn']['NMembers'] = n_member_openfast 
@@ -2020,8 +2056,8 @@ class FASTLoadCases(ExplicitComponent):
             if modopt['flags']['monopile']:
                 fst_vt['SubDyn']['MPropSetID1'] = fst_vt['SubDyn']['MPropSetID2'] = np.arange( n_member_openfast, dtype=np.int_ ) + 1
                 fst_vt['SubDyn']['PropSetID1'] = np.arange( n_member_openfast, dtype=np.int_ ) + 1
-                fst_vt['SubDyn']['NBCPropSets'] = n_member_openfast
-                fst_vt['SubDyn']['NBRPropSets'] = 0
+                fst_vt['SubDyn']['NPropSetsCyl'] = n_member_openfast
+                fst_vt['SubDyn']['NPropSetsRec'] = 0
             else: #floating
                 fst_vt['SubDyn']['MPropSetID1'] = propID1.tolist() + (n_member_openfast - len(propID1)) * [iprop_rigid_link]    # Add rigid link property id
                 fst_vt['SubDyn']['MPropSetID2'] = propID2.tolist() + (n_member_openfast - len(propID2)) * [iprop_rigid_link]
@@ -2029,11 +2065,11 @@ class FASTLoadCases(ExplicitComponent):
                 mtype[idx_rigid_member] = 3
 
                 # Circular beam cross-section properties
-                fst_vt['SubDyn']['NBCPropSets'] = n_circular
+                fst_vt['SubDyn']['NPropSetsCyl'] = n_circular
                 fst_vt['SubDyn']['PropSetID1'] = iprop_circular
 
                 # Rectangular beam cross-section properties (not yet supported)
-                fst_vt['SubDyn']['NBRPropSets'] = n_rectangular
+                fst_vt['SubDyn']['NPropSetsRec'] = n_rectangular
                 fst_vt['SubDyn']['PropSetID2'] = iprop_rectangular
 
             fst_vt['SubDyn']['MType'] = mtype
@@ -2314,7 +2350,7 @@ class FASTLoadCases(ExplicitComponent):
 
                 if StC_i['StC_X_DOF'] and StC_i['StC_Y_DOF'] and not StC_i['StC_Z_DOF']:
                     StC_i['StC_DOF_MODE']   = 2
-                    StC_i['StC_XY_M']       = inputs['TMD_mass'][i_TMD]
+                    StC_i['StC_Omni_M']     = inputs['TMD_mass'][i_TMD]
 
                 # Compute spring offset for each direction, initializing
                 g = modopt['OpenFAST']['simulation']['Gravity']
@@ -2476,7 +2512,6 @@ class FASTLoadCases(ExplicitComponent):
         # Initialize the DLC generator
         cut_in = float(inputs['V_cutin'][0])
         cut_out = float(inputs['V_cutout'][0])
-        rated = float(inputs['Vrated'][0])
         ws_class = discrete_inputs['turbine_class']
         wt_class = discrete_inputs['turbulence_class']
         hub_height = float(inputs['hub_height'][0])
@@ -2485,6 +2520,13 @@ class FASTLoadCases(ExplicitComponent):
         fix_wind_seeds = modopt['DLC_driver']['fix_wind_seeds']
         fix_wave_seeds = modopt['DLC_driver']['fix_wave_seeds']
         metocean = modopt['DLC_driver']['metocean_conditions']
+        
+        # Handle inputs that may not be defined by the WISDEM model or ROSCO tuning yaml, but are needed for the regulation trajectory and DLC generation.
+        if np.isnan(inputs['Vrated'][0]):
+            logger.warning(f"Rated wind speed is not defined by the WISDEM model or the ROSCO tuning yaml. Setting to the modeling option input of {modopt['DLC_driver']['rated_wind_speed']} m/s.")
+            rated = modopt['DLC_driver']['rated_wind_speed']
+        else:
+            rated = float(inputs['Vrated'][0])
         
         # Set initial rotor speed and pitch if the WT operates in this DLC and available,
         # otherwise set pitch to 90 deg and rotor speed to 0 rpm when not operating
@@ -2525,6 +2567,10 @@ class FASTLoadCases(ExplicitComponent):
         # Assume that at rated thrust tower top deflection is 4% of hub height
         thrust = 0.5 * np.array(Ct_aero_interp) * inputs['Rtip'][0]**2 * np.pi * inputs['rho'][0] * np.array(U_interp)**2
         initial_condition_table['TTFAdisp_initial'] = thrust / np.max(thrust) * hub_height * 0.03
+        # ElastoDyn has no platform mass when SubDyn has a floating platform.  The bent tower then gives accelerations at the
+        # start that the solver of OpenFAST 5 does not converge for, so start with a straight tower
+        if modopt['flags']['floating'] and fst_vt['Fst']['CompSub']:
+            initial_condition_table['TTFAdisp_initial'] = np.zeros_like(thrust)
 
         dlc_generator = DLCGenerator(
             cut_in, 
@@ -2623,6 +2669,7 @@ class FASTLoadCases(ExplicitComponent):
             StC_files = []
             stc_writer = InputWriter_OpenFAST()
             stc_writer.FAST_runDirectory = self.FAST_runDirectory
+            stc_writer.fst_vt = fst_vt   # write_StC takes the folder of the ServoDyn file from it
 
             if ('SStC', 'StaticLoad') in case_inputs:
 
@@ -3286,29 +3333,23 @@ class FASTLoadCases(ExplicitComponent):
             return outputs
 
         if self.n_ws_aep > 0:
-            AEP, _ = self.cruncher.compute_aep("GenPwr", idx=idx_pwrcrv)
-            outputs['AEP'] = AEP
-
-            n_seeds_AEP = 0
-            if len(idx_pwrcrv) > 0:
-                sum_stats = sum_stats.iloc[idx_pwrcrv]
-                outputs['V'] = np.unique(U)
-                n_seeds_AEP = int(len(U) / len(np.unique(U)))
+            if self.n_ws_aep > 1:
+                AEP, _ = self.cruncher.compute_aep("GenPwr", idx=idx_pwrcrv)
+                outputs['AEP'] = AEP
             else:
-                outputs['V'] = dlc_generator.cases[0].URef
-                logger.warning('WARNING: OpenFAST is not run using DLC AEP, 1.1, or 1.2. AEP cannot be estimated well. Using average power instead.')
+                logger.warning('WARNING: OpenFAST is run at a single wind speed, AEP is not computed from OpenFAST (power curve outputs are still reported). Set up the AEP DLC over multiple wind speeds to compute AEP.')
 
-            if len(U) == 1:
-                logger.warning('WARNING: OpenFAST is run at a single wind speed. AEP cannot be estimated. Using average power instead.')
-                
+            # n_ws_aep counts the same cases as idx_pwrcrv, so it is non-empty here
+            sum_stats = sum_stats.iloc[idx_pwrcrv]
+            outputs['V'] = np.unique(U)
+            n_seeds_AEP = int(len(U) / len(np.unique(U)))
+
             # Calculate AEP and Performance Data
             # Average across turbulent seeds for each wind speed
             def avg_seeds(vec):
                 vec = np.asarray(vec)
-                if n_seeds_AEP > 1:
-                    return np.array([(vec[i] + vec[i+1]) / n_seeds_AEP for i in range(0, len(vec), n_seeds_AEP)])
-                else:
-                    return vec
+                return vec.reshape(-1, n_seeds_AEP).mean(axis=1)
+            
             outputs['Cp'] = avg_seeds(sum_stats['RtFldCp']['mean'])
             outputs['Ct'] = avg_seeds(sum_stats['RtFldCt']['mean'])
             outputs['Omega'] = avg_seeds(sum_stats['RotSpeed']['mean'])
@@ -3713,7 +3754,7 @@ def apply_olaf_parameters(dlc_generator,fst_vt):
         nFWPanelsFree = len(wind_speeds) * [None]
 
         for i_case in range(len(wind_speeds)):
-            dt_fvw[i_case], tMin[i_case], nNWPanels[i_case], nNWPanelsFree[i_case], nFWPanels[i_case], nFWPanelsFree[i_case] = OLAFParams(rotor_speeds[i_case], wind_speeds[i_case], fst_vt['ElastoDyn']['TipRad'])
+            dt_fvw[i_case], tMin[i_case], nNWPanels[i_case], nNWPanelsFree[i_case], nFWPanels[i_case], nFWPanelsFree[i_case] = OLAFParams(rotor_speeds[i_case], wind_speeds[i_case], fst_vt['ElastoDyn']['TipRad'], dt_glue_code=fst_vt['Fst']['DT'])  # OpenFAST needs a multiple of DT
 
             # Check that runs are long enough
             if tMin[i_case] > min_TMax:
