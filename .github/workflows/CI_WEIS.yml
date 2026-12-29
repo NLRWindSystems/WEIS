@@ -117,8 +117,8 @@ jobs:
 
       # TEMPORARY, see above: branches of the other codes, and the packages from the pip section of environment.yml.
       # ROSCO has to be compiled, so Windows uses the library of the released package, with the two files of the toolbox that
-      # the branch changes.  WEIS has openfast-io 4.2 and ROSCO asks for 5.0, therefore --no-deps.  The solver of conda refuses
-      # that combination even so, but does not run for the address of a package.
+      # the branch changes.  That package depends on the released WISDEM, which requires moorpy 1.2.1, therefore --no-deps.  The
+      # solver of conda refuses that combination even so, but does not run for the address of a package.
       - name: Install feature branches of WISDEM, ROSCO and RAFT
         run: |
             B=archive/refs/heads/analytic-derivatives.zip

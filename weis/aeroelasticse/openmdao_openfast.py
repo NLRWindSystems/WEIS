@@ -768,11 +768,10 @@ class FASTLoadCases(ExplicitComponent):
         # Takes modeling options and applies them to fst_vt
         fst_vt = self.load_FAST_model_opts(fst_vt,modopts_no_defaults)
 
-        # Fix TwrTI, Cb: WEIS modeling options have it as a single value...
-        if not hasattr(fst_vt['AeroDyn']['TwrTI'],'__len__'):
-            fst_vt['AeroDyn']['TwrTI'] = [fst_vt['AeroDyn']['TwrTI']] * len(fst_vt['AeroDyn']['TwrElev'])
-        if not hasattr(fst_vt['AeroDyn']['TwrCb'],'__len__'):
-            fst_vt['AeroDyn']['TwrCb'] = [fst_vt['AeroDyn']['TwrCb']] * len(fst_vt['AeroDyn']['TwrElev'])
+        # Fix TwrTI, Cb, Cp, Ca: WEIS modeling options have it as a single value...
+        for key in ['TwrTI', 'TwrCb', 'TwrCp', 'TwrCa']:
+            if not hasattr(fst_vt['AeroDyn'][key],'__len__'):
+                fst_vt['AeroDyn'][key] = [fst_vt['AeroDyn'][key]] * len(fst_vt['AeroDyn']['TwrElev'])
         
         # Apply modeling overrides for faster testing
         if modopt['General']['test_mode']:
@@ -1029,7 +1028,11 @@ class FASTLoadCases(ExplicitComponent):
             
         if 'ServoDyn' in modeling_options['OpenFAST']:    
             for key in modeling_options['OpenFAST']['ServoDyn']:
-                fst_vt['ServoDyn'][key] = modeling_options['OpenFAST']['ServoDyn'][key]
+                new_key = key
+                if key in ['TPitManS1', 'TPitManS2', 'TPitManS3']:  # names before openfast_io 5
+                    new_key = f'TPitManS({key[-1]})'
+                    logger.warning(f'The ServoDyn option {key} is now called {new_key}. Please update your modeling options.')
+                fst_vt['ServoDyn'][new_key] = modeling_options['OpenFAST']['ServoDyn'][key]
 
         if 'SubDyn' in modeling_options['OpenFAST']:    
             for key in modeling_options['OpenFAST']['SubDyn']:
@@ -1151,6 +1154,8 @@ class FASTLoadCases(ExplicitComponent):
         fst_vt['ElastoDyn']['TowerBsHt'] = tower_base_height # Height of tower base above ground level [onshore] or MSL [offshore] (meters)
         fst_vt['ElastoDyn']['TowerHt']   = tower_top_height
 
+        fst_vt['ElastoDyn']['PtfmRefxt'] = 0. # The platform reference point lies on the tower axis
+        fst_vt['ElastoDyn']['PtfmRefyt'] = 0.
         if modopt['flags']['floating']:
             fst_vt['ElastoDyn']['PtfmMass'] = float(inputs["platform_mass"][0])
             fst_vt['ElastoDyn']['PtfmRIner'] = float(inputs["platform_I_total"][0])
@@ -1214,7 +1219,8 @@ class FASTLoadCases(ExplicitComponent):
         fst_vt['AeroDyn']['TwrDiam']   = twr_d[twr_index:]
         fst_vt['AeroDyn']['TwrCd']     = inputs['tower_cd'][cd_index:]
         fst_vt['AeroDyn']['TwrTI']     = np.ones(len(twr_elev[twr_index:])) * fst_vt['AeroDyn']['TwrTI']
-        fst_vt['AeroDyn']['TwrCb']     = np.ones(len(twr_elev[twr_index:])) * fst_vt['AeroDyn']['TwrCb']
+        for key in ['TwrCb', 'TwrCp', 'TwrCa']:
+            fst_vt['AeroDyn'][key]     = np.ones(len(twr_elev[twr_index:])) * fst_vt['AeroDyn'][key]
 
         z_tow = twr_elev
         z_sec, _ = util.nodal2sectional(z_tow)
@@ -1262,7 +1268,6 @@ class FASTLoadCases(ExplicitComponent):
         fst_vt['ElastoDynBlade']['BlFract']    = (inputs['r']-inputs['Rhub'])/(inputs['Rtip']-inputs['Rhub'])
         fst_vt['ElastoDynBlade']['BlFract'][0] = 0.
         fst_vt['ElastoDynBlade']['BlFract'][-1]= 1.
-        fst_vt['ElastoDynBlade']['PitchAxis']  = inputs['le_location'] / inputs['chord']
         fst_vt['ElastoDynBlade']['StrcTwst']   = inputs['theta'] # to do: structural twist is not nessessarily (nor likely to be) the same as aero twist
         fst_vt['ElastoDynBlade']['BMassDen']   = inputs['blade:rhoA']
         fst_vt['ElastoDynBlade']['FlpStff']    = inputs['blade:EIyy']
@@ -1274,6 +1279,11 @@ class FASTLoadCases(ExplicitComponent):
             fst_vt['ElastoDynBlade']['BldFl1Sh'][i] = inputs['blade:flap_mode_shapes'][0,i] / sum(inputs['blade:flap_mode_shapes'][0,:])
             fst_vt['ElastoDynBlade']['BldFl2Sh'][i] = inputs['blade:flap_mode_shapes'][1,i] / sum(inputs['blade:flap_mode_shapes'][1,:])
             fst_vt['ElastoDynBlade']['BldEdgSh'][i] = inputs['blade:edge_mode_shapes'][0,i] / sum(inputs['blade:edge_mode_shapes'][0,:])
+
+        # BeamDyn needs numerical damping, which comes from the tight coupling integrator since OpenFAST 5.
+        # A value of RhoInf in the modeling options takes precedence, because these are loaded again afterwards.
+        if fst_vt['Fst']['CompElast'] == 2:
+            fst_vt['Fst']['RhoInf'] = fst_vt['BeamDyn']['rhoinf']
 
         # Update BeamDyn Main
         fst_vt['BeamDyn']['DTBeam'] = "Default"
@@ -1316,9 +1326,8 @@ class FASTLoadCases(ExplicitComponent):
         fst_vt['AeroDynBlade']['BlAFID']   = np.asarray(range(1,self.n_span+1))
 
         # TODO: Check these additional values required for MHK applications, setting them to zero for now
-        fst_vt['AeroDynBlade']['BlCb'] = np.zeros(self.n_span)
-        fst_vt['AeroDynBlade']['BlCenBn'] = np.zeros(self.n_span)
-        fst_vt['AeroDynBlade']['BlCenBt'] = np.zeros(self.n_span)
+        for key in ['t_c', 'BlCb', 'BlCenBn', 'BlCenBt', 'BlCpn', 'BlCpt', 'BlCan', 'BlCat', 'BlCam']:
+            fst_vt['AeroDynBlade'][key] = np.zeros(self.n_span)
 
         # Update AeroDyn Airfoile Input Files
         # airfoils = inputs['airfoils']
@@ -2040,6 +2049,7 @@ class FASTLoadCases(ExplicitComponent):
             fst_vt['SubDyn']['JointType'] = np.ones( n_joints, dtype=np.int_).tolist()
             fst_vt['SubDyn']['JointDirX'] = fst_vt['SubDyn']['JointDirY'] = fst_vt['SubDyn']['JointDirZ'] = np.zeros( n_joints )
             fst_vt['SubDyn']['JointStiff'] = np.zeros( n_joints )
+            fst_vt['SubDyn']['TPID'] = [1] * fst_vt['SubDyn']['NInterf']   # one transition piece
             fst_vt['SubDyn']['ItfTDXss'] = fst_vt['SubDyn']['ItfTDYss'] = fst_vt['SubDyn']['ItfTDZss'] = [1]
             fst_vt['SubDyn']['ItfRDXss'] = fst_vt['SubDyn']['ItfRDYss'] = fst_vt['SubDyn']['ItfRDZss'] = [1]
             fst_vt['SubDyn']['NMembers'] = n_member_openfast 
@@ -2048,8 +2058,8 @@ class FASTLoadCases(ExplicitComponent):
             if modopt['flags']['monopile']:
                 fst_vt['SubDyn']['MPropSetID1'] = fst_vt['SubDyn']['MPropSetID2'] = np.arange( n_member_openfast, dtype=np.int_ ) + 1
                 fst_vt['SubDyn']['PropSetID1'] = np.arange( n_member_openfast, dtype=np.int_ ) + 1
-                fst_vt['SubDyn']['NBCPropSets'] = n_member_openfast
-                fst_vt['SubDyn']['NBRPropSets'] = 0
+                fst_vt['SubDyn']['NPropSetsCyl'] = n_member_openfast
+                fst_vt['SubDyn']['NPropSetsRec'] = 0
             else: #floating
                 fst_vt['SubDyn']['MPropSetID1'] = propID1.tolist() + (n_member_openfast - len(propID1)) * [iprop_rigid_link]    # Add rigid link property id
                 fst_vt['SubDyn']['MPropSetID2'] = propID2.tolist() + (n_member_openfast - len(propID2)) * [iprop_rigid_link]
@@ -2057,11 +2067,11 @@ class FASTLoadCases(ExplicitComponent):
                 mtype[idx_rigid_member] = 3
 
                 # Circular beam cross-section properties
-                fst_vt['SubDyn']['NBCPropSets'] = n_circular
+                fst_vt['SubDyn']['NPropSetsCyl'] = n_circular
                 fst_vt['SubDyn']['PropSetID1'] = iprop_circular
 
                 # Rectangular beam cross-section properties (not yet supported)
-                fst_vt['SubDyn']['NBRPropSets'] = n_rectangular
+                fst_vt['SubDyn']['NPropSetsRec'] = n_rectangular
                 fst_vt['SubDyn']['PropSetID2'] = iprop_rectangular
 
             fst_vt['SubDyn']['MType'] = mtype
@@ -2342,7 +2352,7 @@ class FASTLoadCases(ExplicitComponent):
 
                 if StC_i['StC_X_DOF'] and StC_i['StC_Y_DOF'] and not StC_i['StC_Z_DOF']:
                     StC_i['StC_DOF_MODE']   = 2
-                    StC_i['StC_XY_M']       = inputs['TMD_mass'][i_TMD]
+                    StC_i['StC_Omni_M']     = inputs['TMD_mass'][i_TMD]
 
                 # Compute spring offset for each direction, initializing
                 g = modopt['OpenFAST']['simulation']['Gravity']
@@ -2559,6 +2569,10 @@ class FASTLoadCases(ExplicitComponent):
         # Assume that at rated thrust tower top deflection is 4% of hub height
         thrust = 0.5 * np.array(Ct_aero_interp) * inputs['Rtip'][0]**2 * np.pi * inputs['rho'][0] * np.array(U_interp)**2
         initial_condition_table['TTFAdisp_initial'] = thrust / np.max(thrust) * hub_height * 0.03
+        # ElastoDyn has no platform mass when SubDyn has a floating platform.  The bent tower then gives accelerations at the
+        # start that the solver of OpenFAST 5 does not converge for, so start with a straight tower
+        if modopt['flags']['floating'] and fst_vt['Fst']['CompSub']:
+            initial_condition_table['TTFAdisp_initial'] = np.zeros_like(thrust)
 
         dlc_generator = DLCGenerator(
             cut_in, 
@@ -2657,6 +2671,7 @@ class FASTLoadCases(ExplicitComponent):
             StC_files = []
             stc_writer = InputWriter_OpenFAST()
             stc_writer.FAST_runDirectory = self.FAST_runDirectory
+            stc_writer.fst_vt = fst_vt   # write_StC takes the folder of the ServoDyn file from it
 
             if ('SStC', 'StaticLoad') in case_inputs:
 
@@ -3744,7 +3759,7 @@ def apply_olaf_parameters(dlc_generator,fst_vt):
         nFWPanelsFree = len(wind_speeds) * [None]
 
         for i_case in range(len(wind_speeds)):
-            dt_fvw[i_case], tMin[i_case], nNWPanels[i_case], nNWPanelsFree[i_case], nFWPanels[i_case], nFWPanelsFree[i_case] = OLAFParams(rotor_speeds[i_case], wind_speeds[i_case], fst_vt['ElastoDyn']['TipRad'])
+            dt_fvw[i_case], tMin[i_case], nNWPanels[i_case], nNWPanelsFree[i_case], nFWPanels[i_case], nFWPanelsFree[i_case] = OLAFParams(rotor_speeds[i_case], wind_speeds[i_case], fst_vt['ElastoDyn']['TipRad'], dt_glue_code=fst_vt['Fst']['DT'])  # OpenFAST needs a multiple of DT
 
             # Check that runs are long enough
             if tMin[i_case] > min_TMax:
