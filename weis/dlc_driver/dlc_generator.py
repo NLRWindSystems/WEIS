@@ -72,9 +72,9 @@ openfast_input_map = {
     'SD_MaxPitchRate': ("DISCON_in", "SD_MaxPitchRate"),
     
     'shutdown_time': [
-        ("ServoDyn","TPitManS1"),
-        ("ServoDyn","TPitManS2"),
-        ("ServoDyn","TPitManS3"),
+        ("ServoDyn","TPitManS(1)"),
+        ("ServoDyn","TPitManS(2)"),
+        ("ServoDyn","TPitManS(3)"),
         ("ServoDyn","TimGenOf"),
         ],
 
@@ -84,9 +84,9 @@ openfast_input_map = {
         ("ServoDyn","BlPitchF(3)"),
         
     ],
-    'pitchfault_time1': ("ServoDyn","TPitManS1"),
-    'pitchfault_time2': ("ServoDyn","TPitManS2"),
-    'pitchfault_time3': ("ServoDyn","TPitManS3"),
+    'pitchfault_time1': ("ServoDyn","TPitManS(1)"),
+    'pitchfault_time2': ("ServoDyn","TPitManS(2)"),
+    'pitchfault_time3': ("ServoDyn","TPitManS(3)"),
     'pitchfault_blade1pos': ("ServoDyn","BlPitchF(1)"),
     'pitchfault_blade2pos': ("ServoDyn","BlPitchF(2)"),
     'pitchfault_blade3pos': ("ServoDyn","BlPitchF(3)"),
